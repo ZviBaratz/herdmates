@@ -235,7 +235,14 @@ fn styling_noop(call: String) -> DispatchOutcome {
 /// invocation, so it takes effect before anything after it runs regardless
 /// of the rest of the command's shape (verified live against all of `cd &&
 /// env foo`, `env foo`, and a bare command — findings §12).
-const HERDR_AGENT_HINT: &str = "export HERDR_AGENT=claude; ";
+///
+/// The leading space keeps the launch out of the shell's history file:
+/// zsh's `HIST_IGNORE_SPACE` and bash's `HISTCONTROL=ignorespace` skip a
+/// line that starts with a space. Without it, every teammate launch was
+/// saved, at ~720 bytes each. One machine had 3,771 in three months, 90% of
+/// its history file, and zsh reads and rewrites that file on exit. That made
+/// closing a herdr pane take 0.6–1.9 s (measured 2026-12-05).
+const HERDR_AGENT_HINT: &str = " export HERDR_AGENT=claude; ";
 
 /// `respawn-pane -k -t %N -- CMD`: launch the real teammate process in the
 /// already-split pane, via `herdr pane run` (closest herdr match — herdr has
@@ -1413,7 +1420,37 @@ mod tests {
         assert!(fake
             .calls()
             .iter()
-            .any(|call| call == "pane_run:w1A:p6:export HERDR_AGENT=claude; cd /tmp && claude"));
+            .any(|call| call == "pane_run:w1A:p6: export HERDR_AGENT=claude; cd /tmp && claude"));
+    }
+
+    #[test]
+    fn respawn_pane_starts_the_launch_with_a_space_so_shells_do_not_save_it() {
+        // zsh's HIST_IGNORE_SPACE and bash's ignorespace skip a line that
+        // starts with a space. Every teammate launch was otherwise saved to
+        // the user's history file (see HERDR_AGENT_HINT).
+        let idmap = temp_idmap(&[("%1", "w1A:p6")]);
+        let fake = FakeHerdr::default();
+
+        dispatch(
+            &fake,
+            &idmap,
+            call(Verb::RespawnPane {
+                pane: TmuxId::parse("%1").unwrap(),
+                command: "cd /tmp && claude".to_owned(),
+            }),
+        );
+
+        let submitted_commands: Vec<String> = fake
+            .calls()
+            .iter()
+            .filter_map(|call| call.strip_prefix("pane_run:w1A:p6:").map(str::to_owned))
+            .collect();
+        assert_eq!(submitted_commands.len(), 1, "calls: {:?}", fake.calls());
+        assert!(
+            submitted_commands[0].starts_with(' '),
+            "the launch must start with a space: {:?}",
+            submitted_commands[0]
+        );
     }
 
     #[test]
@@ -1445,7 +1482,7 @@ mod tests {
         );
 
         assert!(fake.calls().iter().any(
-            |call| call == &format!("pane_run:w1A:p6:export HERDR_AGENT=claude; {real_launch}")
+            |call| call == &format!("pane_run:w1A:p6: export HERDR_AGENT=claude; {real_launch}")
         ));
     }
 

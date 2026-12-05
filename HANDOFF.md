@@ -4,6 +4,19 @@ Updated 2026-09-06. Sections below dated 2026-08-21 and earlier are still
 accurate for what they cover; the teammate-lifecycle wave on top of them is
 summarised first.
 
+## 2026-12-05: teammate launches start with a space, to stay out of shell history
+
+`HERDR_AGENT_HINT` is now `" export HERDR_AGENT=claude; "`. zsh's `HIST_IGNORE_SPACE` and bash's
+`ignorespace` skip a line that starts with a space. Before this, `herdr pane run` typed every
+teammate launch (~720 bytes) into the pane's interactive shell, and the shell saved it. On
+Zvi's laptop that was 3,771 entries in three months, 90% of `~/.zsh_history`. zsh reads and
+rewrites that file on exit, which made closing any herdr pane take 0.6–1.9 s. The dotfiles also
+drop the launch shape with `HISTORY_IGNORE` (quantivly/dotfiles, `zsh/zshrc.history`), so this
+change is for every other user of herdmates. New test:
+`respawn_pane_starts_the_launch_with_a_space_so_shells_do_not_save_it`. The two exact-string
+tests now expect the space. Rebuilt and reinstalled over `~/.local/bin/{herdmates,teammux}`;
+backups are `*.pre-history-space.bak`.
+
 ## Defect D SHIPPED 2026-09-06 (`370ed08`, `8c85b8d`) — a teammate can now be `needs-you`/`blocked`
 
 `~/.claude/plans/herdmates-agent-detection-brief.md`'s lead is done: herdr never detecting a
